@@ -22,7 +22,8 @@ e.encode(job["source"], "mix.wav", draw, dest="master.mp4", lang="heb")
 按内容设计本条的 `draw(n,src_index,rgb)` 和原声混音 mix。回调接收成片帧号、源工作帧号和只读 RGB 数组，返回 1920×1080×3 的 uint8 数组、同尺寸 RGB PIL 图或 RGB 字节。只保留当前帧。若自行实现渲染，同样导出 1080×1920、方形像素、25 fps、H.264 High 4.1、yuv420p、Rec.709、faststart 和 AAC 48 kHz。首版可先用若干单帧检查排版和景深。
 
 - `layers.Stage()` 提供隐藏 OpenGL 画布。每帧 `s.begin(n)`，用 `s.live(rgb)` 重写纹理，`s.cover(tex)` 满幅或 `s.draw(tex,x,y,w=...,r=...,ry=...,rx=...)` 透视摆放。`s.get(key,make_image)` 缓存图片，`s.discard(key)` 释放过场素材。可用 shade、crop、curl、wipe、sh 控制投影、裁切、纸弯曲、擦镜和扫光。单帧切换、镜头运动、材质和特效由你设计。调色完成执行 `s.post()`，再画主字幕和最后一层常驻提示，返回 `s.finish()`。最终在 finally 中 `s.dispose()`。没有 OpenGL 时可直接通过 Pillow 或 OpenCV 生成 RGB。
-- `lettering.line(text,font_path,size,direction="rtl",max_width=880)` 返回透明位图，缺字会报出字符。用 `lettering.ltr("PDF")` 包裹混合文字里的拉丁片段。时间表保存普通文本。提示语始终有足够反差，最后合成，不受模糊、遮罩、推拉或淡出影响。1080 宽时提示条可从 x=70–940、y=1400–1540 试排，再按构图微调。
+- 全屏真人镜头保留 `s.begin(n)` 默认的零暗化强度（`s.low[2]` 为 0），不用其他图层压黑下半幅。字幕按背景选字色，需要时只给字形加细描边或轻微贴字阴影。插镜仍可按内容独立用光。
+- `lettering.line(text,font_path,size,direction="rtl",max_width=880)` 返回透明位图，缺字会报出字符。用 `lettering.ltr("PDF")` 包裹混合文字里的拉丁片段。时间表保存普通文本。1080 宽时 PDF 提示可从 29 px 试排，按语言和字形留足可读性。设 `bg=None`，选全片都清楚的安全角落，预先算好唯一的 `cta_box`。所有帧在调色、转场、缩放和字幕之后按同一坐标合成，避开平台按钮。背景变化时优先调整局部构图或字形对比度。
 - `soundkit` 提供 note、hit、snap、hat、noise、fil、peakfilter、room 和 limit。可用 `bed=np.zeros((e.N*1920,2),np.float32)`、`put(bed,t,note(60,.6),-29)` 构建专属节拍，再混入 `voice[:,None]`。原声优先，可针对实际底噪做低切、去齿音与轻压缩。试听剪口、强音和结尾。编码后可从约 −15 LUFS、真峰值不高于 −1 dBTP 起调，按实际内容决定。单独保留对白和音效便于微调。
 
 ## 验收
@@ -40,7 +41,7 @@ e.encode(job["source"], "mix.wav", draw, dest="master.mp4", lang="heb")
   "edit_rate": 25,
   "face_intervals": [[0,1.9],[4.6,6.8]],
   "cta": "שלחו לי PDF בפרטי וקבלו את הקובץ",
-  "cta_box": [70,1430,942,1530],
+  "cta_box": [70,1510,555,1564],
   "ref_sec": 0.52,
   "patch_sec": 0.72,
   "patch_box": [318,408,772,814],
@@ -50,7 +51,8 @@ e.encode(job["source"], "mix.wav", draw, dest="master.mp4", lang="heb")
 ```
 
 - output 是该目录内的待检 MP4，source 与任务单一致。face_intervals 是成片上真人可见的秒数区间，重叠只计一次。cta_box 框住稳定的整句提示，patch_box 可选，取 patch_sec 上眼睛和鼻梁的真实细节。两个框均为原输出像素 `[左,上,右,下]`。checks_s 放全部字幕中点及过场附近的时间。程序会补首尾。
-- 核对字幕表连续、开头与结尾、数字和句意。首帧或参考帧先目测确实是整句，逐帧比对三段字形只能发现缺失、遮盖和大幅移动，不能判断字义。脸部小块匹配只做同一镜头复核，不是人脸检测。更换画幅、方向、人像遮挡或多机位时，用实际帧核准并更新区间。看 qa 里的接触表，按时间回看可疑帧，复听压缩后的最终音轨。
+- 核对字幕连续、数字与句意。逐帧字形比对能提示缺失和遮盖，无法判断字义。小字遇到复杂背景可能误报，可记录每帧实际绘制框，验证所有坐标相同，再对原尺寸字形边缘逐帧比对。脸部小块匹配只适合同一景别，角落头像另按可辨识的动态区间核算。
+- 通常抽查开头、字幕最挤处、气口前后的动作和结尾，复听压缩后的音轨。用户免回看时跳过人工回放，用时间轴、坐标记录和自动检查验收。疑点须有证据才能标为已解决，不写未实际执行的复查。
 - `check_export.py` 验证画幅、色彩、容器、逐帧解码、亮度、提示、时长、保留片段人声互相关和响度。review 中有问题先修正并重查。仅确认属于合理变化时才在 publish 加 `--review-note` 记录实际复查。已按有限范围 BT.709 转码的 H.264 仅缺标签时，可用 `tag709.py master.mp4 tagged.mp4` 无损重封并验证数据一致，改 cut.json 指向新文件再验收。不可借此代替真正的色彩转换。
 - 交付前确定本条所有会话内检查完成，按下列命令执行。publish 只落到本地指定路径，文件摘要和源片不一致时先排查。已交付文件复核时用 done.json 和另一个 `--out` 目录，避免覆盖原始验收记录。
 

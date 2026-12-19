@@ -16,6 +16,7 @@ $preview.jobs | Format-Table source,output
 
 - 按相对路径自然排序，递归包括编号子目录，跳过点目录、导出、代理、预览、已有 Reels 成片和别的批次预留的源片。检查相似名字、不同机位和自定义历史命名。必要时重复传 `--file '01/clip-01.mp4'`，总量仍受 limit 约束。文件夹不纯净时优先显式名单。明确要剩下全部才用 `--all` 代替 `--limit 6`。
 - `--brief` 传用户的具体要求。用 `--cta` 固定用户给的提示语。可用 `--lanes directions.json`，键为相对路径，分隔符用 /，值为每条可选创意方向。让会话以听到的实际内容校正方向。每个会话看不到主对话时，把重要选择和参考素材绝对路径写到任务单中。
+- 用户要求试剪时先交一条，确认后再开批次。整批八路可用 `--all --parallel 8`，如有数量上限则用 `--limit`。八路指独立创作会话，重任务仍走同一渲染队列。可按片给出不同的建议角落和构图，让各会话按实际画面决定最终位置。
 - 同机优先复用现有 Python 与 FFmpeg。共享依赖目录依次检查 `--lib`、`REELS_SHARED_LIB` 和原片目录下的 `.reels-work/lib`。如果试剪时已有独立依赖目录，先确认它属于当前项目，再用 `--lib` 指向该目录，避免复制和重复安装。默认队列以源目录为范围，同时操作多个盘或根目录时，给它们指定同一个 `--gate-root`。
 - 检查磁盘、内存、字体、FFmpeg 和 Python。使用 Pillow 带 RAQM、numpy、scipy、soundfile、opencv-python-headless，可选 GPU 需要 moderngl、glfw。缺库时主会话仅在共享位置补一次，先预留临时盘空间。子会话不要各自安装。无需识别模型或 API 密钥。
 
@@ -32,6 +33,12 @@ $wave.launch
 
 ## 会话与滚动
 
+批中收到“后面注意”时，先暂停领取，保留原有 brief 和 lane，用下面的命令把修订追加到仍为 pending 的任务。核对返回数量后继续 take。已领取、制作中、已交付的任务保持原样。只在用户指定时返工。未指定变更的部分沿用已通过的试片方向。
+
+```powershell
+python -B "$S/batch.py" refine "$M" --append "素材改用自然现场光，保留透明底实物动画和实拍感插镜。"
+```
+
 明确要求独立桌面会话时，通过当前可用的 Codex 项目工具获取与根目录对应的本机项目 ID。用 `create_thread` 给每个 launch 条目独立建一个会话，传该条的 prompt，title 取原片名称。当前预设为 `model="gpt-6.3-astra"` 和 `thinking="high"`，本机项目使用 `target={type:"project",projectId,environment:{type:"local"}}`。遵守当前用户指定的模型和工具可用性，不能把另一个模型或串行工作说成六路高思考。创建回执里的实际 threadId 和 hostId 要保留，按下面方式登记。模型、项目、思考档位再用线程列表核实。只做单会话任务时用 local 作 ID。
 
 ```powershell
@@ -39,7 +46,7 @@ python -B "$S/batch.py" start "$job" "$threadID"
 python -B "$S/batch.py" status "$M"
 ```
 
-用线程等待或读取进度工具跟进，必要时看各工作目录和队列 events.jsonl。存活的进程显示 queued 时等待原进程，不重发渲染。子会话执行 publish 后为 delivered，仍占一个会话槽。确认该会话完成、抽看成片和校验记录后，主会话对该 job 执行 close，再调用 take 领取新空位。所有已锁定条目结束即停。跟踪每次创建返回的会话链接指令。
+用线程等待或读取进度工具跟进，必要时看各工作目录和队列 events.jsonl。存活的进程显示 queued 时等待原进程，不重发渲染。子会话执行 publish 后为 delivered，仍占一个会话槽。确认会话完成并核对验收记录后，主会话对该 job 执行 close，再调用 take 领取新空位。所有已锁定条目结束即停。跟踪每次创建返回的会话链接指令。
 
 ```powershell
 python -B "$S/batch.py" close "$job"

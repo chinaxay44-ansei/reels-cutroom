@@ -156,6 +156,24 @@ def dispatch(a):
     with guard(lock):
         m=data(path)
         if a.action=='status':return details(path,m)
+        if a.action=='refine':
+            note=a.append.strip()
+            if not note:raise ValueError('Supply a nonempty revision')
+            pending=[row for row in m['jobs'] if row['state']=='pending']
+            updates=[]
+            for row in pending:
+                spec=Path(row['job']).resolve(strict=True)
+                if spec!=path.parent/row['id']/'job.json' or spec.parent.parent!=path.parent:
+                    raise ValueError('Unexpected job path: '+str(spec))
+                j=data(spec)
+                if j['id']!=row['id'] or Path(j['manifest']).resolve()!=path:
+                    raise ValueError('Job does not match this batch')
+                suffix='用户后续微调：'+note
+                if not j['brief'].rstrip().endswith(suffix):
+                    j['brief']='\n'.join(filter(None,[j['brief'],suffix]))
+                    updates.append((spec,j))
+            for spec,j in updates:save(spec,j)
+            return dict(pending=len(pending),updated=len(updates))
         free=slots(m); take=[]
         for row in m['jobs']:
             if not free:break
@@ -175,6 +193,8 @@ def worker_prompt(j):
             f"请按 {TOOLS.parent/'SKILL.md'} 的单片流程，先读 {j['job']}。"
             "不再选片、不开子会话、不修改其他项目。不使用 computer use、外部转写或任何本地识别模型。"
             "用自身模型看听原片，逐句校对并按内容独立设计，保留原声，9:16，露脸至少30%，私信提示首尾常驻。"
+            "读完 brief 和 lane，微调只改变提到的部分。保留透明底实物的伪 2.5D、伪 3D 动画，穿插贴合原话的相机直出感照片，按语意连贯运镜。"
+            "全屏真人下方不压黑，PDF 用无底色小字，全片固定一个安全角落。"
             "共享依赖，所有重任务通过该 Skill 的 gate.py 排队。依据 job.json 的具体要求剪片、验收、发布到指定本地路径。"
             "不用对外上传，用户仅需该成片链接和重要的还原说明。")
 
@@ -265,8 +285,10 @@ def main():
     p.add_argument('--lanes',type=Path,help='Optional JSON creative directions by source relative path')
     p.add_argument('--lib',type=Path,help='Read-only shared Python modules')
     p.add_argument('--gate-root',type=Path,help='One gate shared by several folders on the same PC')
-    for act in ('take','status'):
-        sub.add_parser(act).add_argument('manifest',type=Path)
+    for act in ('take','status','refine'):
+        s=sub.add_parser(act)
+        s.add_argument('manifest',type=Path)
+        if act=='refine':s.add_argument('--append',required=True,help='Append feedback only to pending jobs')
     for act in ('start','publish','close','retry','release'):
         s=sub.add_parser(act)
         s.add_argument('job',type=Path)
@@ -274,7 +296,7 @@ def main():
         if act=='publish':s.add_argument('--review-note')
     a=ap.parse_args()
     if a.action=='plan':r=reserve(a)
-    elif a.action in ['take','status']:r=dispatch(a)
+    elif a.action in ['take','status','refine']:r=dispatch(a)
     else:r=change(a)
     show(r)
 
