@@ -19,7 +19,7 @@ MEDIA={'.mp4','.mov','.m4v','.mkv','.webm','.avi','.mts'}
 IGNORE={'cache','__pycache__','node_modules','tmp','temp','output','outputs','export','exports','renders','proxy','proxies','成片','导出','已包装','素材库'}
 GENERATED=re.compile(r'(?i)(?:^|[ _.-])(?:reels?(?:[_ -][a-z]{2,5})?|final|preview|render|draft|proxy|cut|成片|包装后)(?:[ _.-](?:v?\d+|final|copy))?$')
 BUSY={'launching','running','delivered'}
-CTA={'he':'שלחו לי PDF בפרטי וקבלו את הקובץ','ar':'ارسل لي PDF على الخاص وخذ الملف'}
+CTA={'he':'שלחו לי PDF בפרטי וקבלו את הקובץ','ar':'اكتبوا «PDF» بالخاص ليصلكم الملف'}
 def read(p):
     return Path(p).read_text(encoding='utf-8-sig')
 def data(p):return json.loads(read(p))

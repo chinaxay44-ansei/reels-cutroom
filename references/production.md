@@ -23,6 +23,7 @@ e.encode(job["source"], "mix.wav", draw, dest="master.mp4", lang="heb")
 
 - `layers.Stage()` 提供隐藏 OpenGL 画布。每帧 `s.begin(n)`，用 `s.live(rgb)` 重写纹理，`s.cover(tex)` 满幅或 `s.draw(tex,x,y,w=...,r=...,ry=...,rx=...)` 透视摆放。`s.get(key,make_image)` 缓存图片，`s.discard(key)` 释放过场素材。可用 shade、crop、curl、wipe、sh 控制投影、裁切、纸弯曲、擦镜和扫光。单帧切换、镜头运动、材质和特效由你设计。调色完成执行 `s.post()`，再画主字幕和最后一层常驻提示，返回 `s.finish()`。最终在 finally 中 `s.dispose()`。没有 OpenGL 时可直接通过 Pillow 或 OpenCV 生成 RGB。
 - 全屏真人镜头保留 `s.begin(n)` 默认的零暗化强度（`s.low[2]` 为 0），不用其他图层压黑下半幅。字幕按背景选字色，需要时只给字形加细描边或轻微贴字阴影。插镜仍可按内容独立用光。
+- 阿拉伯语私信提示默认用 **اكتبوا «PDF» بالخاص ليصلكم الملف**，明确要求观众私信输入 PDF。任务单指定文案时以任务单为准。
 - `lettering.line(text,font_path,size,direction="rtl",max_width=880)` 返回透明位图，缺字会报出字符。用 `lettering.ltr("PDF")` 包裹混合文字里的拉丁片段。时间表保存普通文本。1080 宽时 PDF 提示可从 29 px 试排，按语言和字形留足可读性。设 `bg=None`，选全片都清楚的安全角落，预先算好唯一的 `cta_box`。所有帧在调色、转场、缩放和字幕之后按同一坐标合成，避开平台按钮。背景变化时优先调整局部构图或字形对比度。
 - `soundkit` 提供 note、hit、snap、hat、noise、fil、peakfilter、room 和 limit。可用 `bed=np.zeros((e.N*1920,2),np.float32)`、`put(bed,t,note(60,.6),-29)` 构建专属节拍，再混入 `voice[:,None]`。原声优先，可针对实际底噪做低切、去齿音与轻压缩。试听剪口、强音和结尾。编码后可从约 −15 LUFS、真峰值不高于 −1 dBTP 起调，按实际内容决定。单独保留对白和音效便于微调。
 
