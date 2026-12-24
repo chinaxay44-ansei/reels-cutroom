@@ -11,12 +11,13 @@ $S = Join-Path $HOME '.codex/skills/reels-cutroom/scripts'
 $root = (Get-Location).Path
 $plan = @('plan',$root,'--lang','he','--limit','6','--parallel','6')
 $preview = python -B "$S/batch.py" @plan | ConvertFrom-Json
-$preview.jobs | Format-Table source,output
+$preview.jobs | Format-Table source,output,pip_region
 ```
 
 - 按相对路径自然排序，递归包括编号子目录，跳过点目录、导出、代理、预览、已有 Reels 成片和别的批次预留的源片。检查相似名字、不同机位和自定义历史命名。必要时重复传 `--file '01/clip-01.mp4'`，总量仍受 limit 约束。文件夹不纯净时优先显式名单。明确要剩下全部才用 `--all` 代替 `--limit 6`。
 - `--brief` 传用户的具体要求。用 `--cta` 固定用户给的提示语。可用 `--lanes directions.json`，键为相对路径，分隔符用 /，值为每条可选创意方向。让会话以听到的实际内容校正方向。每个会话看不到主对话时，把重要选择和参考素材绝对路径写到任务单中。
-- 用户要求试剪时先交一条，确认后再开批次。整批八路可用 `--all --parallel 8`，如有数量上限则用 `--limit`。八路指独立创作会话，重任务仍走同一渲染队列。可按片给出不同的建议角落和构图，让各会话按实际画面决定最终位置。
+- 用户要求试剪时先交一条，确认后再开批次。整批八路可用 `--all --parallel 8`，如有数量上限则用 `--limit`。八路指独立创作会话，重任务仍走同一渲染队列。
+- 新任务单的 `pip_region` 在左右两侧的上、中、下六个区域轮换，供独立会话安排小头像和背景留白。预览时对照同批构图，避免每片都在一个角落。用户要求和 `--brief`、`--lanes` 的具体构图优先。按实拍主体和安全区微调，旧任务缺此字段时按可用留白选位。小头像换位在片与片之间进行，单段内稳住，PDF 提示仍全片固定。
 - 同机优先复用现有 Python 与 FFmpeg。共享依赖目录依次检查 `--lib`、`REELS_SHARED_LIB` 和原片目录下的 `.reels-work/lib`。如果试剪时已有独立依赖目录，先确认它属于当前项目，再用 `--lib` 指向该目录，避免复制和重复安装。默认队列以源目录为范围，同时操作多个盘或根目录时，给它们指定同一个 `--gate-root`。
 - 检查磁盘、内存、字体、FFmpeg 和 Python。使用 Pillow 带 RAQM、numpy、scipy、soundfile、opencv-python-headless，可选 GPU 需要 moderngl、glfw。缺库时主会话仅在共享位置补一次，先预留临时盘空间。子会话不要各自安装。无需识别模型或 API 密钥。
 

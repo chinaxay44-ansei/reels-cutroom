@@ -19,6 +19,7 @@ MEDIA={'.mp4','.mov','.m4v','.mkv','.webm','.avi','.mts'}
 IGNORE={'cache','__pycache__','node_modules','tmp','temp','output','outputs','export','exports','renders','proxy','proxies','成片','导出','已包装','素材库'}
 GENERATED=re.compile(r'(?i)(?:^|[ _.-])(?:reels?(?:[_ -][a-z]{2,5})?|final|preview|render|draft|proxy|cut|成片|包装后)(?:[ _.-](?:v?\d+|final|copy))?$')
 BUSY={'launching','running','delivered'}
+PIP_REGIONS=('左上偏内','右下偏内','左侧中部','右上偏内','左下偏内','右侧中部偏内')
 CTA={'he':'שלחו לי PDF בפרטי וקבלו את הקובץ','ar':'اكتبوا «PDF» بالخاص ليصلكم الملف'}
 def read(p):
     return Path(p).read_text(encoding='utf-8-sig')
@@ -56,7 +57,7 @@ def slots(manifest):
     return max(0,manifest['parallel']-work)
 def details(batch,manifest):
     return {'manifest':str(batch),'total':len(manifest['jobs']),'parallel':manifest['parallel'],
-            'slots':slots(manifest),'jobs':[{k:j.get(k) for k in ['id','state','thread','job','source','output']} for j in manifest['jobs']]}
+            'slots':slots(manifest),'jobs':[{k:j.get(k) for k in ['id','state','thread','job','source','output','pip_region']} for j in manifest['jobs']]}
 def reserve(a):
     root=a.root.resolve(strict=True)
     if not root.is_dir():raise ValueError('Root must be a directory')
@@ -132,11 +133,13 @@ def plan(root,shared,a):
             continue
         ident=f'{len(desc)+1:03d}_'+hashname(rel)
         job=session/ident/'job.json'
-        desc.append(dict(base,id=ident,job=str(job),source=str(p),output=str(out),signature=signature(p),lane=lane.get(rel,'')))
+        region=PIP_REGIONS[(len(existing)+len(held)+len(desc))%len(PIP_REGIONS)]
+        desc.append(dict(base,id=ident,job=str(job),source=str(p),output=str(out),signature=signature(p),
+                         lane=lane.get(rel,''),pip_region=region))
         if not a.all and len(desc)>=a.limit:break
     if len({d['output'].casefold() for d in desc})!=len(desc):raise ValueError('Output name collision. Resolve ambiguous filenames before dispatch.')
     plan0={'batch':session.name,'root':str(root),'parallel':min(a.parallel,len(desc)),
-           'jobs':[dict({k:j[k] for k in ('id','job','source','output')},state='pending') for j in desc]}
+           'jobs':[dict({k:j[k] for k in ('id','job','source','output','pip_region')},state='pending') for j in desc]}
     stats={'dry_run':not bool(a.commit),'skipped_while_selecting':dict(skipped),'free_GiB':round(shutil.disk_usage(root).free/2**30,2),
            'lib':base['lib'],'ffmpeg':shutil.which('ffmpeg'),'ffprobe':shutil.which('ffprobe')}
     if a.commit and desc:
@@ -194,6 +197,10 @@ def worker_prompt(j):
             "不再选片、不开子会话、不修改其他项目。不使用 computer use、外部转写或任何本地识别模型。"
             "用自身模型看听原片，逐句校对并按内容独立设计，保留原声，9:16，露脸至少30%，私信提示首尾常驻。"
             "读完 brief 和 lane，微调只改变提到的部分。保留透明底实物的伪 2.5D、伪 3D 动画，穿插贴合原话的相机直出感照片，按语意连贯运镜。"
+            "素材满屏时始终保留原片同步动态抠像，按内容搭配下半幅半身和小头像。先修轮廓，需要时加轻描边。"
+            "小头像每段至少 3 秒，以 3–5 秒为主。换背景可延续，段内位置稳定，避免与全屏来回闪切。"
+            f"为跨片换位，本条小头像建议放在{j.get('pip_region') or '画面留白处'}，用户要求及 brief、lane 优先。避开演示、字幕、提示和平台按钮。"
+            "在 cut.json 记录 small_pip_intervals 和 small_pip_positions。"
             "全屏真人下方不压黑，PDF 用无底色小字，全片固定一个安全角落。"
             "共享依赖，所有重任务通过该 Skill 的 gate.py 排队。依据 job.json 的具体要求剪片、验收、发布到指定本地路径。"
             "不用对外上传，用户仅需该成片链接和重要的还原说明。")

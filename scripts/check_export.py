@@ -220,6 +220,41 @@ def scan(path,info,out,checks):
         np.savetxt(out/'cta_check.csv',cc,fmt='%.4f',delimiter=',',header='left,middle,right',comments='')
     return result
 
+def check_small_pip(info,duration,width,height,issues):
+    """Measure continuous runs on the output timeline. Older cuts may omit PiP data."""
+    if 'small_pip_intervals' not in info and 'small_pip_positions' not in info:
+        return None
+    def pair(row):
+        return (isinstance(row,list) and len(row)==2 and
+                all(type(x) in (int,float) and math.isfinite(x) for x in row))
+    spans=info.get('small_pip_intervals')
+    if not isinstance(spans,list):
+        issues.append('invalid small_pip_intervals')
+        return None
+    if 'small_pip_positions' in info:
+        centers=info['small_pip_positions']
+        if (not isinstance(centers,list) or len(centers)!=len(spans) or
+                any(not pair(p) or not (0<=p[0]<width and 0<=p[1]<height) for p in centers)):
+            issues.append('invalid small_pip_positions')
+    runs=[]
+    for span in spans:
+        if not pair(span) or not (0<=span[0]<span[1]<=duration):
+            issues.append('invalid small_pip_intervals')
+            return None
+        start,end=span
+        if runs and start<runs[-1][1]:
+            issues.append('overlapping or unordered small_pip_intervals')
+            return None
+        if runs and start==runs[-1][1]:
+            runs[-1][1]=end  # A background change does not restart the clock.
+        else:
+            runs.append([start,end])
+    lengths=[round(e-b,6) for b,e in runs]
+    short=[run for run,t in zip(runs,lengths) if t<3]
+    if short:issues.append('small PiP under 3s')
+    return {'durations_s':lengths,'under_3s':short,
+            'over_5s':[run for run,t in zip(runs,lengths) if t>5]}
+
 def verify(info,folder,checks=None):
     path=Path(info['output']).resolve()
     v,a=getstreams(path)
@@ -255,6 +290,8 @@ def verify(info,folder,checks=None):
         if duration+1/fps<c['edit_duration'] or duration-c['edit_duration']>1.2:issues.append('edit duration')
     obj['picture']=scan(path,info,folder,checks)
     s=obj['picture']
+    pip=check_small_pip(info,duration,v['width'],v['height'],issues)
+    if pip is not None:s['small_pip']=pip
     if s['frames']!=int(v.get('nb_frames',-1)) or abs(s['frames']/fps-duration)>.1/fps:issues.append('frame count')
     if s.get('planned_speaker_pct',0)<30:issues.append('face EDL')
     if s.get('sampled_speaker_match_pct',100)<30:issues.append('check face montage')
